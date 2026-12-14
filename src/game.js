@@ -165,6 +165,51 @@ const LEVELS = [
   },
 ];
 
+const CLASSIC_2D_PALETTE = [
+  0xff3b30, // Classic Arcade Red
+  0xff9500, // Orange
+  0xffcc00, // Yellow
+  0x34c759, // Green
+  0x00c7be, // Cyan
+  0x0a84ff, // Blue
+];
+
+const CLASSIC_2D_LEVELS = [
+  {
+    name: "Arcade Classic I",
+    layers: [[
+      "111111111",
+      "222222222",
+      "333333333",
+      "444444444",
+      "555555555",
+      "666666666",
+    ]],
+  },
+  {
+    name: "Arcade Fortress II",
+    layers: [[
+      "111A1A111",
+      "22T222T22",
+      "333333333",
+      "4A44444A4",
+      "555555555",
+      "666666666",
+    ]],
+  },
+  {
+    name: "Arcade Rainbow III",
+    layers: [[
+      "A1111111A",
+      "222T2T222",
+      "33A333A33",
+      "444444444",
+      "5T55555T5",
+      "666666666",
+    ]],
+  },
+];
+
 const CAMERA_MODES = [
   { name: "3D Chase", pos: new THREE.Vector3(0, 9.2, 18.6), look: new THREE.Vector3(0, 1.1, -1.8), parallax: 0.28 },
   { name: "Low Hero 3D", pos: new THREE.Vector3(0, 6.2, 17.4), look: new THREE.Vector3(0, 1.5, -3.2), parallax: 0.36 },
@@ -189,6 +234,7 @@ class Bricks3DGame {
     this.keys = new Set();
 
     this.state = "start";
+    this.viewMode = "3d"; // '3d' | '2d' (Classic 2D Arcade)
     this.difficultyKey = "medium";
     this.diff = DIFFICULTIES.medium;
     const savedSens = (() => {
@@ -267,12 +313,15 @@ class Bricks3DGame {
       overlaySubtitle: document.getElementById("overlay-subtitle"),
       overlayCta: document.getElementById("overlay-cta"),
       worldBtns: Array.from(document.querySelectorAll(".world-btn")),
+      modeBtns: Array.from(document.querySelectorAll(".mode-btn")),
       diffBtns: Array.from(document.querySelectorAll(".diff-btn")),
       sensBtns: Array.from(document.querySelectorAll(".sens-btn")),
+      btnMode: document.getElementById("btn-mode"),
       btnDiff: document.getElementById("btn-diff"),
       btnSens: document.getElementById("btn-sens"),
       btnCamera: document.getElementById("btn-camera"),
       btnAudio: document.getElementById("btn-audio"),
+      btnFull: document.getElementById("btn-full"),
       btnPause: document.getElementById("btn-pause"),
       touchLeft: document.getElementById("touch-left"),
       touchRight: document.getElementById("touch-right"),
@@ -280,14 +329,20 @@ class Bricks3DGame {
     };
 
     this.ui.overlayCta.addEventListener("click", () => this._handlePrimaryAction());
+    if (this.ui.btnMode) this.ui.btnMode.addEventListener("click", () => this.toggleViewMode());
     this.ui.btnDiff.addEventListener("click", () => this.cycleDifficulty());
     if (this.ui.btnSens) this.ui.btnSens.addEventListener("click", () => this.cycleSensitivity());
     this.ui.btnCamera.addEventListener("click", () => this.cycleCamera());
     this.ui.btnAudio.addEventListener("click", () => this.toggleAudio());
+    if (this.ui.btnFull) this.ui.btnFull.addEventListener("click", () => this.toggleFullscreen());
     this.ui.btnPause.addEventListener("click", () => this.togglePause());
 
     this.ui.worldBtns.forEach((btn) => {
       btn.addEventListener("click", () => this.switchWorld(btn.dataset.worldTarget));
+    });
+
+    this.ui.modeBtns.forEach((btn) => {
+      btn.addEventListener("click", () => this.setViewMode(btn.dataset.mode));
     });
 
     this.ui.diffBtns.forEach((btn) => {
@@ -299,6 +354,10 @@ class Bricks3DGame {
     });
 
     this.setSensitivity(this.sensitivityKey, true);
+
+    const onFsChange = () => this._syncFullscreenUI();
+    document.addEventListener("fullscreenchange", onFsChange);
+    document.addEventListener("webkitfullscreenchange", onFsChange);
 
     this._bindTouchControls();
 
@@ -635,13 +694,15 @@ class Bricks3DGame {
     this.lasers = [];
     this._clearBoss();
 
-    const level = LEVELS[idx % LEVELS.length];
-    const palette = WORLD_CONFIGS[this.currentWorld].brickPalette;
+    const is2D = this.viewMode === "2d";
+    const levelPool = is2D ? CLASSIC_2D_LEVELS : LEVELS;
+    const level = levelPool[idx % levelPool.length];
+    const palette = is2D ? CLASSIC_2D_PALETTE : WORLD_CONFIGS[this.currentWorld].brickPalette;
     const cols = level.layers[0][0].length;
     const spacingX = 1.82;
-    const spacingZ = 1.22;
+    const spacingZ = is2D ? 1.05 : 1.22;
     const startX = -((cols - 1) * spacingX) / 2;
-    const startZ = -8.4;
+    const startZ = is2D ? -8.6 : -8.4;
 
     level.layers.forEach((rows, layerIdx) => {
       rows.forEach((rowStr, r) => {
@@ -655,15 +716,19 @@ class Bricks3DGame {
             ? 0xff3b1f
             : armored
               ? 0xcbd5e1
-              : palette[(parseInt(ch, 10) - 1 + r + layerIdx) % palette.length];
+              : is2D
+                ? palette[r % palette.length]
+                : palette[(parseInt(ch, 10) - 1 + r + layerIdx) % palette.length];
           const hp = armored ? this.diff.armoredHp : 1;
 
           let mesh;
-          const template = tnt
-            ? this.models.brick_tnt
-            : armored
-              ? this.models.brick_armored
-              : this.models.brick_standard;
+          const template = is2D
+            ? null
+            : tnt
+              ? this.models.brick_tnt
+              : armored
+                ? this.models.brick_armored
+                : this.models.brick_standard;
 
           if (template) {
             mesh = template.clone(true);
@@ -688,6 +753,12 @@ class Bricks3DGame {
                 }
               }
             });
+          } else if (is2D) {
+            // Crisp flat-top retro arcade 2D brick block
+            mesh = new THREE.Mesh(
+              new THREE.BoxGeometry(1.66, 0.34, 0.82),
+              new THREE.MeshBasicMaterial({ color: colorHex })
+            );
           } else {
             mesh = new THREE.Mesh(
               new THREE.BoxGeometry(1.6, 0.72, 0.88),
@@ -1113,6 +1184,87 @@ class Bricks3DGame {
     this.setSensitivity(next);
   }
 
+  _isFullscreen() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  _syncFullscreenUI() {
+    if (this.ui.btnFull) {
+      this.ui.btnFull.textContent = this._isFullscreen() ? "EXIT [ESC]" : "FULL [F]";
+    }
+    this._onResize();
+  }
+
+  toggleFullscreen() {
+    const appEl = document.getElementById("app") || document.documentElement;
+    if (this._isFullscreen()) {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) exit.call(document).catch?.(() => {});
+    } else {
+      const req = appEl.requestFullscreen || appEl.webkitRequestFullscreen;
+      if (req) req.call(appEl).catch?.(() => {});
+    }
+  }
+
+  setViewMode(mode, silent = false) {
+    if (mode !== "3d" && mode !== "2d") return;
+    this.viewMode = mode;
+    const is2D = mode === "2d";
+
+    document.documentElement.setAttribute("data-mode", mode);
+    if (this.ui.modeBtns) {
+      this.ui.modeBtns.forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === mode));
+    }
+    if (this.ui.btnMode) this.ui.btnMode.textContent = is2D ? "2D [V]" : "3D [V]";
+
+    if (this.env) {
+      if (is2D) {
+        // Classic pure-black retro arcade court
+        Object.values(this.env.worldGroups).forEach((g) => { g.visible = false; });
+        if (this.env.skyDome) this.env.skyDome.visible = false;
+        this.scene.background = new THREE.Color(0x05070d);
+        this.scene.fog = null;
+        this.arenaMeshes.floor.material.map = null;
+        this.arenaMeshes.floor.material.bumpMap = null;
+        this.arenaMeshes.floor.material.roughnessMap = null;
+        this.arenaMeshes.floor.material.color.setHex(0x090d16);
+        this.arenaMeshes.floor.material.roughness = 1.0;
+        this.arenaMeshes.floor.material.metalness = 0.0;
+        this.arenaMeshes.floor.material.needsUpdate = true;
+        this.arenaMeshes.rails.forEach((r) => {
+          r.material.color.setHex(0x38bdf8);
+          r.material.emissive.setHex(0x0ea5e9);
+          r.material.emissiveIntensity = 0.9;
+        });
+        this.ui.worldLabel.textContent = "CLASSIC 2D ARCADE";
+        if (this.ui.mechanicBadge) this.ui.mechanicBadge.textContent = "PURE CLASSIC BREAKOUT · FLAT 2D";
+      } else {
+        if (this.env.skyDome) this.env.skyDome.visible = true;
+        this.switchWorld(this.currentWorld, true);
+      }
+    }
+
+    // Lock paddle Z cleanly in 2D and rebuild current level in chosen format
+    this.paddleZ = ARENA.paddleZDefault;
+    this.cameraOrbitAngle = 0;
+    this._buildLevel(this.levelIdx);
+    this.balls.forEach((b) => {
+      if (is2D) {
+        b.y = ARENA.ballRadius + 0.05;
+        b.vy = 0;
+      }
+    });
+
+    if (!silent) {
+      this.audio.worldSwitch();
+      this._showToast(is2D ? "CLASSIC 2D ARCADE MODE" : `3D MODE · ${WORLD_CONFIGS[this.currentWorld].label}`);
+    }
+  }
+
+  toggleViewMode() {
+    this.setViewMode(this.viewMode === "3d" ? "2d" : "3d");
+  }
+
   cycleCamera() {
     this.cameraModeIdx = (this.cameraModeIdx + 1) % CAMERA_MODES.length;
     this.cameraOrbitAngle = 0;
@@ -1221,12 +1373,21 @@ class Bricks3DGame {
       else if (e.code === "ArrowRight" || e.code === "KeyD") this._recordDirectionalTap("right");
     }
     this.keys.add(e.code);
-    if (e.code === "Digit1") this.switchWorld("nature");
-    else if (e.code === "Digit2") this.switchWorld("mall");
-    else if (e.code === "Digit3") this.switchWorld("space");
+    if (e.code === "Digit1") { if (this.viewMode === "2d") this.setViewMode("3d", true); this.switchWorld("nature"); }
+    else if (e.code === "Digit2") { if (this.viewMode === "2d") this.setViewMode("3d", true); this.switchWorld("mall"); }
+    else if (e.code === "Digit3") { if (this.viewMode === "2d") this.setViewMode("3d", true); this.switchWorld("space"); }
+    else if (e.code === "KeyV") this.toggleViewMode();
+    else if (e.code === "KeyF") this.toggleFullscreen();
     else if (e.code === "KeyC") this.cycleCamera();
     else if (e.code === "KeyM") this.toggleAudio();
-    else if (e.code === "KeyP" || e.code === "Escape") this.togglePause();
+    else if (e.code === "KeyP") this.togglePause();
+    else if (e.code === "Escape") {
+      if (this._isFullscreen()) {
+        this.toggleFullscreen();
+      } else {
+        this.togglePause();
+      }
+    }
     else if (e.code === "KeyR") this._restartGame();
     else if (e.code === "Space") {
       e.preventDefault();
@@ -1278,12 +1439,15 @@ class Bricks3DGame {
     const isBoosting = this.boost.activeDir !== 0 && (moveDirX === this.boost.activeDir || this.boost.dashTimer > 0);
     const effectiveDirX = isBoosting && moveDirX === 0 ? this.boost.activeDir : moveDirX;
 
+    const is2D = this.viewMode === "2d";
+
     if (!this.touchInput.dragging) {
       const speedMult = (isBoosting ? 2.25 : 1.0) * this.sens.speedMult;
       this.paddleVelX = effectiveDirX * 17.0 * speedMult;
       this.paddleX += this.paddleVelX * dt;
-      this.paddleZ += moveDirZ * 8.5 * this.sens.speedMult * dt;
+      if (!is2D) this.paddleZ += moveDirZ * 8.5 * this.sens.speedMult * dt;
     }
+    if (is2D) this.paddleZ = ARENA.paddleZDefault;
 
     const maxPaddleX = ARENA.halfW - this.paddleWidth / 2 - 0.15;
     this.paddleX = THREE.MathUtils.clamp(this.paddleX, -maxPaddleX, maxPaddleX);
@@ -1457,13 +1621,12 @@ class Bricks3DGame {
         continue;
       }
 
-      // World 1 Mechanic: Nature Glade gentle wind gust
-      if (this.currentWorld === "nature") {
+      // World-specific 3D mechanics (disabled in Classic 2D Arcade mode for pure classic Breakout feel)
+      if (!is2D && this.currentWorld === "nature") {
         b.vx += Math.sin(elapsed * 1.1) * 1.65 * this.diff.hazardScale * bdt;
       }
 
-      // World 3 Mechanic: Orbital Station central Gravity Well curve
-      if (this.currentWorld === "space" && this.env.spaceGravityWell) {
+      if (!is2D && this.currentWorld === "space" && this.env.spaceGravityWell) {
         const gw = this.env.spaceGravityWell;
         const gx = gw.x - b.x;
         const gz = gw.z - b.z;
@@ -1477,21 +1640,26 @@ class Bricks3DGame {
 
       b.x += b.vx * bdt;
       b.z += b.vz * bdt;
-      b.vy -= worldCfg.gravity * bdt;
-      b.y += b.vy * bdt;
+      if (is2D) {
+        b.y = ARENA.ballRadius + 0.05;
+        b.vy = 0;
+      } else {
+        b.vy -= worldCfg.gravity * bdt;
+        b.y += b.vy * bdt;
 
-      const minY = ARENA.ballRadius + 0.04;
-      if (b.y < minY) {
-        b.y = minY;
-        b.vy = Math.max(this.currentWorld === "space" ? 4.4 : 3.6, Math.abs(b.vy) * 0.8);
-      }
-      if (b.y > 3.5) {
-        b.y = 3.5;
-        b.vy = -Math.abs(b.vy) * 0.6;
+        const minY = ARENA.ballRadius + 0.04;
+        if (b.y < minY) {
+          b.y = minY;
+          b.vy = Math.max(this.currentWorld === "space" ? 4.4 : 3.6, Math.abs(b.vy) * 0.8);
+        }
+        if (b.y > 3.5) {
+          b.y = 3.5;
+          b.vy = -Math.abs(b.vy) * 0.6;
+        }
       }
 
       // World 1 Mechanic: Nature Glade Mushroom Bumpers
-      if (this.currentWorld === "nature" && this.env.natureBumpers) {
+      if (!is2D && this.currentWorld === "nature" && this.env.natureBumpers) {
         this.env.natureBumpers.forEach((bumper, bIdx) => {
           const dx = b.x - bumper.x;
           const dz = b.z - bumper.z;
@@ -1516,7 +1684,7 @@ class Bricks3DGame {
       }
 
       // World 2 Mechanic: Neon Mall Paired Warp Portals
-      if (this.currentWorld === "mall" && this.env.mallPortals && b.portalCooldown <= 0) {
+      if (!is2D && this.currentWorld === "mall" && this.env.mallPortals && b.portalCooldown <= 0) {
         for (let pIdx = 0; pIdx < this.env.mallPortals.length; pIdx++) {
           const portal = this.env.mallPortals[pIdx];
           if (Math.hypot(b.x - portal.x, b.z - portal.z) < portal.radius + ARENA.ballRadius * 0.5) {
@@ -1820,21 +1988,29 @@ class Bricks3DGame {
     this.physics.update(rawDt);
     if (this.env) this.env.update(elapsed, rawDt);
 
-    const mode = CAMERA_MODES[this.cameraModeIdx];
     const aspect = window.innerWidth / window.innerHeight;
-    const portraitPullback = aspect < 1.0 ? THREE.MathUtils.clamp(1.0 / Math.max(aspect, 0.52), 1.0, 1.75) : 1.0;
-    const baseRadius = Math.hypot(mode.pos.x, mode.pos.z) * portraitPullback;
-    const orbitX = Math.sin(this.cameraOrbitAngle) * baseRadius + this.paddleX * mode.parallax;
-    const orbitZ = Math.cos(this.cameraOrbitAngle) * baseRadius;
-    const desiredPos = new THREE.Vector3(orbitX, mode.pos.y * (1 + (portraitPullback - 1) * 0.65), orbitZ);
+    if (this.viewMode === "2d") {
+      // Pure locked overhead top-down 2D arcade camera
+      const topH = aspect < 1.0 ? 27.5 / Math.max(aspect, 0.56) : 27.0;
+      const desired2D = new THREE.Vector3(0, topH, 0.01);
+      this.camera.position.lerp(desired2D, rawDt * 8.0);
+      this.camera.lookAt(0, 0, 0);
+    } else {
+      const mode = CAMERA_MODES[this.cameraModeIdx];
+      const portraitPullback = aspect < 1.0 ? THREE.MathUtils.clamp(1.0 / Math.max(aspect, 0.52), 1.0, 1.75) : 1.0;
+      const baseRadius = Math.hypot(mode.pos.x, mode.pos.z) * portraitPullback;
+      const orbitX = Math.sin(this.cameraOrbitAngle) * baseRadius + this.paddleX * mode.parallax;
+      const orbitZ = Math.cos(this.cameraOrbitAngle) * baseRadius;
+      const desiredPos = new THREE.Vector3(orbitX, mode.pos.y * (1 + (portraitPullback - 1) * 0.65), orbitZ);
 
-    this.camera.position.lerp(desiredPos, rawDt * 4.5);
-    if (this.shakeTime > 0) {
-      this.shakeTime -= rawDt;
-      this.camera.position.x += (Math.random() - 0.5) * 0.28;
-      this.camera.position.y += (Math.random() - 0.5) * 0.2;
+      this.camera.position.lerp(desiredPos, rawDt * 4.5);
+      if (this.shakeTime > 0) {
+        this.shakeTime -= rawDt;
+        this.camera.position.x += (Math.random() - 0.5) * 0.28;
+        this.camera.position.y += (Math.random() - 0.5) * 0.2;
+      }
+      this.camera.lookAt(mode.look.x + this.paddleX * 0.12, mode.look.y, mode.look.z);
     }
-    this.camera.lookAt(mode.look.x + this.paddleX * 0.12, mode.look.y, mode.look.z);
 
     this.renderer.render(this.scene, this.camera);
   }

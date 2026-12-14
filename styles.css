@@ -411,7 +411,8 @@ html, body, #app {
   gap: 6px;
 }
 
-.sens-btn {
+.sens-btn,
+.mode-btn {
   padding: 5px 10px;
   border-radius: 7px;
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -424,15 +425,42 @@ html, body, #app {
   transition: all 0.15s ease;
 }
 
-.sens-btn:hover {
+.sens-btn:hover,
+.mode-btn:hover {
   color: var(--text);
   border-color: var(--accent);
 }
 
-.sens-btn.active {
+.sens-btn.active,
+.mode-btn.active {
   background: var(--accent);
   color: #061018;
   border-color: transparent;
+}
+
+/* Classic 2D Arcade Mode subtle retro CRT scanlines & clean HUD */
+html[data-mode="2d"] {
+  --accent: #facc15;
+  --accent-glow: rgba(250, 204, 21, 0.4);
+}
+
+html[data-mode="2d"] #app::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.13) 0px,
+    rgba(0, 0, 0, 0.13) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+html[data-mode="2d"] .world-switcher {
+  display: none;
 }
 
 .controls-grid {
