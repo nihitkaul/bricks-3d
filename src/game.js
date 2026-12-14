@@ -313,6 +313,7 @@ class Bricks3DGame {
       overlaySubtitle: document.getElementById("overlay-subtitle"),
       overlayCta: document.getElementById("overlay-cta"),
       worldBtns: Array.from(document.querySelectorAll(".world-btn")),
+      overlayWorldBtns: Array.from(document.querySelectorAll(".overlay-world-btn")),
       modeBtns: Array.from(document.querySelectorAll(".mode-btn")),
       diffBtns: Array.from(document.querySelectorAll(".diff-btn")),
       sensBtns: Array.from(document.querySelectorAll(".sens-btn")),
@@ -339,6 +340,13 @@ class Bricks3DGame {
 
     this.ui.worldBtns.forEach((btn) => {
       btn.addEventListener("click", () => this.switchWorld(btn.dataset.worldTarget));
+    });
+
+    this.ui.overlayWorldBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (this.viewMode === "2d") this.setViewMode("3d", true);
+        this.switchWorld(btn.dataset.worldTarget);
+      });
     });
 
     this.ui.modeBtns.forEach((btn) => {
@@ -1101,6 +1109,11 @@ class Bricks3DGame {
     this.ui.worldBtns.forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.worldTarget === worldKey);
     });
+    if (this.ui.overlayWorldBtns) {
+      this.ui.overlayWorldBtns.forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.worldTarget === worldKey);
+      });
+    }
 
     this.bricks.forEach((b, idx) => {
       if (!b.armored && !b.tnt) {
@@ -1698,6 +1711,36 @@ class Bricks3DGame {
             this.audio.portalWarp();
             this._vibrate(20);
             this._showToast("NEON WARP!");
+            break;
+          }
+        }
+      }
+
+      // World 2 Mechanic: Neon Mall Walking Shoppers crossing the court!
+      if (!is2D && this.currentWorld === "mall" && this.env.mallShoppers) {
+        for (const shopper of this.env.mallShoppers) {
+          if (shopper.hitCooldown > 0) continue;
+          const dx = b.x - shopper.x;
+          const dz = b.z - shopper.z;
+          const dist = Math.hypot(dx, dz);
+          const minDist = shopper.radius + ARENA.ballRadius;
+          if (dist < minDist && dist > 0.01) {
+            const nx = dx / dist;
+            const nz = dz / dist;
+            const speed = Math.min(this.diff.maxBallSpeed, Math.max(13, Math.hypot(b.vx, b.vz) * 1.04));
+            b.x = shopper.x + nx * (minDist + 0.06);
+            b.z = shopper.z + nz * (minDist + 0.06);
+            b.vx = nx * speed + shopper.dir * shopper.speed * 0.5;
+            b.vz = nz * speed;
+            b.vy = 6.0;
+            this.env.bumpShopper(shopper);
+            this.score += Math.round(100 * this.diff.scoreMult);
+            this.audio.bumperBoing();
+            this._vibrate(18);
+            const quips = ["EXCUSE ME!", "WATCH THE BAGS!", "SHOPPER BOUNCE! +100"];
+            this._showToast(quips[Math.floor(Math.random() * quips.length)]);
+            if (Math.random() < 0.35) this._spawnPowerUp(shopper.x, 1.0, shopper.z);
+            this._syncHUD();
             break;
           }
         }

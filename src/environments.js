@@ -77,7 +77,7 @@ export const WORLD_CONFIGS = {
     railEmissive: 0x3d1832,
     paddleGlow: 0xf472b6,
     ballColor: 0x67e8f9,
-    mechanicLabel: "NEON WARP PORTALS",
+    mechanicLabel: "WARP PORTALS · MALL SHOPPERS",
     gravity: 14.5,
     // Refined glossy lacquered ceramic & glass palette
     brickPalette: [0xe83b84, 0x9b5de5, 0x00bbf9, 0xf4c44e, 0xfb6f92, 0x2ec4b6],
@@ -697,7 +697,101 @@ export class EnvironmentManager {
       this.mallPortals.push({ obj: pGroup, x, z, radius: 1.0, flash: 0 });
     });
 
+    // Random animated 3D mall shoppers strolling across the court during gameplay
+    this.mallShoppers = [];
+    this.mallShopperGroup = new THREE.Group();
+    group.add(this.mallShopperGroup);
+    this._shopperSpawnTimer = 1.4;
+
     return group;
+  }
+
+  _createMallShopper(startX, z, dir) {
+    const shopper = new THREE.Group();
+    const shirtColors = [0xf43f5e, 0x38bdf8, 0xfacc15, 0x34d399, 0xa855f7, 0xfb923c, 0xf472b6];
+    const pantColors = [0x1e293b, 0x334155, 0x3f3f46, 0x1d4ed8, 0x4b5563];
+    const skinTones = [0xf5cfa0, 0xe0ac69, 0xc68642, 0x8d5524, 0xfad7b8];
+    const bagColors = [0xff2e93, 0x06b6d4, 0xfacc15, 0xffffff, 0xa855f7];
+
+    const shirtMat = new THREE.MeshStandardMaterial({
+      color: shirtColors[Math.floor(Math.random() * shirtColors.length)],
+      roughness: 0.65,
+    });
+    const pantMat = new THREE.MeshStandardMaterial({
+      color: pantColors[Math.floor(Math.random() * pantColors.length)],
+      roughness: 0.78,
+    });
+    const skinMat = new THREE.MeshStandardMaterial({
+      color: skinTones[Math.floor(Math.random() * skinTones.length)],
+      roughness: 0.6,
+    });
+
+    // Head
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), skinMat);
+    head.position.y = 1.62;
+    head.castShadow = true;
+    shopper.add(head);
+
+    // Torso
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.23, 0.48, 6, 12), shirtMat);
+    torso.position.y = 1.05;
+    torso.castShadow = true;
+    shopper.add(torso);
+
+    // Articulated legs (pivoted at hips for natural walking stride)
+    const makeLimb = (radius, len, mat, x, y) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(x, y, 0);
+      const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, len, 4, 8), mat);
+      mesh.position.y = -len * 0.5 - radius * 0.5;
+      mesh.castShadow = true;
+      pivot.add(mesh);
+      return pivot;
+    };
+
+    const legL = makeLimb(0.095, 0.44, pantMat, -0.11, 0.66);
+    const legR = makeLimb(0.095, 0.44, pantMat, 0.11, 0.66);
+    const armL = makeLimb(0.075, 0.36, shirtMat, -0.31, 1.26);
+    const armR = makeLimb(0.075, 0.36, shirtMat, 0.31, 1.26);
+
+    // Shopping bag carried in right hand!
+    const bag = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.34, 0.16),
+      new THREE.MeshStandardMaterial({
+        color: bagColors[Math.floor(Math.random() * bagColors.length)],
+        roughness: 0.4,
+      })
+    );
+    bag.position.set(0.04, -0.58, 0);
+    bag.castShadow = true;
+    armR.add(bag);
+
+    shopper.add(legL, legR, armL, armR);
+    shopper.position.set(startX, 0, z);
+    shopper.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+
+    this.mallShopperGroup.add(shopper);
+    this.mallShoppers.push({
+      obj: shopper,
+      legL,
+      legR,
+      armL,
+      armR,
+      x: startX,
+      z,
+      dir,
+      speed: 2.2 + Math.random() * 1.6,
+      radius: 0.58,
+      stridePhase: Math.random() * Math.PI * 2,
+      hopTimer: 0,
+      hitCooldown: 0,
+    });
+  }
+
+  bumpShopper(shopper) {
+    if (!shopper) return;
+    shopper.hopTimer = 0.55;
+    shopper.hitCooldown = 0.65;
   }
 
   _buildSpaceGroup() {
@@ -1021,6 +1115,46 @@ export class EnvironmentManager {
           p.obj.scale.setScalar(1);
         }
       });
+
+      // Spawn & animate random Mall shoppers strolling across the board
+      if (this.mallShoppers) {
+        this._shopperSpawnTimer -= dt;
+        if (this._shopperSpawnTimer <= 0 && this.mallShoppers.length < 3) {
+          const dir = Math.random() < 0.5 ? 1 : -1;
+          const startX = dir > 0 ? -9.6 : 9.6;
+          const z = -1.6 + Math.random() * 5.4;
+          this._createMallShopper(startX, z, dir);
+          this._shopperSpawnTimer = 2.6 + Math.random() * 3.2;
+        }
+        for (let i = this.mallShoppers.length - 1; i >= 0; i--) {
+          const s = this.mallShoppers[i];
+          if (s.hitCooldown > 0) s.hitCooldown -= dt;
+          s.x += s.dir * s.speed * dt;
+          s.stridePhase += dt * s.speed * 3.1;
+
+          const swing = Math.sin(s.stridePhase) * 0.62;
+          s.legL.rotation.x = swing;
+          s.legR.rotation.x = -swing;
+          s.armL.rotation.x = -swing * 0.7;
+          s.armR.rotation.x = swing * 0.35;
+
+          let hopY = Math.abs(Math.sin(s.stridePhase)) * 0.06;
+          if (s.hopTimer > 0) {
+            s.hopTimer = Math.max(0, s.hopTimer - dt);
+            hopY += Math.sin((s.hopTimer / 0.55) * Math.PI) * 1.15;
+            s.obj.rotation.y += dt * 11.5;
+          } else {
+            s.obj.rotation.y = s.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+          }
+
+          s.obj.position.set(s.x, hopY, s.z);
+
+          if (Math.abs(s.x) > 10.6) {
+            this.mallShopperGroup.remove(s.obj);
+            this.mallShoppers.splice(i, 1);
+          }
+        }
+      }
     } else if (this.currentWorld === "space") {
       if (this.stars) this.stars.rotation.y = time * 0.01;
       if (this.planetGroup) this.planetGroup.rotation.y = time * 0.045;
