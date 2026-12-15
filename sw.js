@@ -4,7 +4,7 @@
  * so the game runs 100% offline on desktop and mobile after a single visit.
  */
 
-const CACHE_NAME = "bricks-3d-offline-v1";
+const CACHE_NAME = "bricks-3d-offline-v2";
 
 const PRECACHE_URLS = [
   "./",
@@ -62,7 +62,7 @@ self.addEventListener("fetch", (event) => {
       caches.match(event.request).then((cached) => {
         if (cached) return cached;
         return fetch(event.request).then((resp) => {
-          if (resp && resp.ok) {
+          if (resp && resp.status === 200 && resp.type === "basic") {
             const copy = resp.clone();
             caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
           }
@@ -77,7 +77,7 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(event.request)
       .then((resp) => {
-        if (resp && resp.ok) {
+        if (resp && resp.status === 200 && resp.type === "basic") {
           const copy = resp.clone();
           caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
         }

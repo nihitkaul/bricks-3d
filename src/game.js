@@ -233,7 +233,8 @@ class Bricks3DGame {
     this.models = {};
     this.keys = new Set();
 
-    this.state = "start";
+    // Jump straight into gameplay on load (welcome/settings overlay hidden by default)
+    this.state = "playing";
     this.viewMode = "3d"; // '3d' | '2d' (Classic 2D Arcade)
     this.difficultyKey = "medium";
     this.diff = DIFFICULTIES.medium;
@@ -308,6 +309,7 @@ class Bricks3DGame {
       bossHud: document.getElementById("boss-hud"),
       bossBarFill: document.getElementById("boss-bar-fill"),
       toast: document.getElementById("toast-banner"),
+      launchHint: document.getElementById("launch-hint"),
       overlay: document.getElementById("overlay"),
       overlayTitle: document.getElementById("overlay-title"),
       overlaySubtitle: document.getElementById("overlay-subtitle"),
@@ -331,12 +333,12 @@ class Bricks3DGame {
 
     this.ui.overlayCta.addEventListener("click", () => this._handlePrimaryAction());
     if (this.ui.btnMode) this.ui.btnMode.addEventListener("click", () => this.toggleViewMode());
-    this.ui.btnDiff.addEventListener("click", () => this.cycleDifficulty());
+    if (this.ui.btnDiff) this.ui.btnDiff.addEventListener("click", () => this.cycleDifficulty());
     if (this.ui.btnSens) this.ui.btnSens.addEventListener("click", () => this.cycleSensitivity());
-    this.ui.btnCamera.addEventListener("click", () => this.cycleCamera());
-    this.ui.btnAudio.addEventListener("click", () => this.toggleAudio());
+    if (this.ui.btnCamera) this.ui.btnCamera.addEventListener("click", () => this.cycleCamera());
+    if (this.ui.btnAudio) this.ui.btnAudio.addEventListener("click", () => this.toggleAudio());
     if (this.ui.btnFull) this.ui.btnFull.addEventListener("click", () => this.toggleFullscreen());
-    this.ui.btnPause.addEventListener("click", () => this.togglePause());
+    if (this.ui.btnPause) this.ui.btnPause.addEventListener("click", () => this.togglePause());
 
     this.ui.worldBtns.forEach((btn) => {
       btn.addEventListener("click", () => this.switchWorld(btn.dataset.worldTarget));
@@ -450,13 +452,18 @@ class Bricks3DGame {
   }
 
   _initThree() {
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "default" });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
+
+    this.canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      this._showToast("Graphics context paused — recovering...");
+    });
 
     this.scene = new THREE.Scene();
 
@@ -482,6 +489,11 @@ class Bricks3DGame {
     this.impactLight = new THREE.PointLight(0xffffff, 0, 16);
     this.impactLight.position.set(0, 2, 0);
     this.scene.add(this.impactLight);
+
+    // Single reusable ball PointLight (avoids WebGL shader recompilation on Multi-Ball)
+    this.ballLight = new THREE.PointLight(0x7ef9ff, 2.2, 8.5);
+    this.ballLight.position.set(0, 1, 8);
+    this.scene.add(this.ballLight);
 
     this.physics = new DebrisPhysics(this.scene, ARENA.halfW, ARENA.halfD);
     this._buildArena();
@@ -989,10 +1001,7 @@ class Bricks3DGame {
       depthWrite: false,
     });
     const halo = new THREE.Mesh(new THREE.SphereGeometry(ARENA.ballRadius * 1.32, 20, 20), haloMat);
-
-    // Real moving pool of light illuminating bricks & floor beneath the ball
-    const ballLight = new THREE.PointLight(0x7ef9ff, 2.2, 8.5);
-    mesh.add(core, rimRing, accentRing, halo, ballLight);
+    mesh.add(core, rimRing, accentRing, halo);
 
     const startY = ARENA.ballRadius + 0.08;
     mesh.position.set(x, startY, z);
@@ -1038,7 +1047,6 @@ class Bricks3DGame {
       coreMat,
       accentMat,
       haloMat,
-      ballLight,
       rimRing,
       accentRing,
       shadowRing,
@@ -1203,7 +1211,7 @@ class Bricks3DGame {
 
   _syncFullscreenUI() {
     if (this.ui.btnFull) {
-      this.ui.btnFull.textContent = this._isFullscreen() ? "EXIT [ESC]" : "FULL [F]";
+      this.ui.btnFull.textContent = this._isFullscreen() ? "EXIT" : "FULL";
     }
     this._onResize();
   }
@@ -1286,13 +1294,13 @@ class Bricks3DGame {
 
   toggleAudio() {
     const muted = this.audio.toggleMute();
-    this.ui.btnAudio.textContent = muted ? "MUTED [M]" : "SFX [M]";
+    if (this.ui.btnAudio) this.ui.btnAudio.textContent = muted ? "MUTED" : "SFX";
   }
 
   togglePause() {
     if (this.state === "playing") {
       this.state = "paused";
-      this._showOverlay("PAUSED", "Take a breather or switch worlds with 1, 2, 3.", "RESUME — TAP OR SPACE");
+      this._showOverlay("SETTINGS & HELP", "Adjust mode, world, difficulty, or paddle speed anytime.", "RESUME — TAP OR SPACE");
     } else if (this.state === "paused") {
       this.state = "playing";
       this.ui.overlay.classList.add("hidden");
@@ -1331,16 +1339,21 @@ class Bricks3DGame {
   }
 
   _launchAttachedBalls() {
+    let launched = false;
     this.balls.forEach((b) => {
       if (b.attached) {
         b.attached = false;
         const aimAngle = THREE.MathUtils.clamp((b.attachOffsetX || 0) * 0.55 + (Math.random() - 0.5) * 0.35, -0.85, 0.85);
         b.vx = Math.sin(aimAngle) * this.diff.ballSpeed;
         b.vz = -Math.cos(aimAngle) * this.diff.ballSpeed;
-        b.vy = 5.4;
+        b.vy = this.viewMode === "2d" ? 0 : 5.4;
+        launched = true;
         this.audio.paddleHit();
       }
     });
+    if (launched && this.ui.launchHint) {
+      this.ui.launchHint.classList.add("hidden");
+    }
   }
 
   _restartGame() {
@@ -1868,9 +1881,12 @@ class Bricks3DGame {
       b.coreMat.emissive.setHex(isFire ? 0xffae33 : 0xffffff);
       b.accentMat.color.setHex(accentHex);
       b.haloMat.color.setHex(accentHex);
-      b.ballLight.color.setHex(isFire ? 0xff6b2b : 0x7ef9ff);
       b.innerGlowMat.color.setHex(accentHex);
       b.trail.forEach((t, idx) => t.material.color.setHex(isFire ? (idx < 3 ? 0xffe066 : 0xff4500) : idx < 3 ? 0xffffff : 0x00f0ff));
+      if (i === 0 && this.ballLight) {
+        this.ballLight.position.set(b.x, b.y, b.z);
+        this.ballLight.color.setHex(isFire ? 0xff6b2b : 0x7ef9ff);
+      }
 
       if (b.z > ARENA.halfD + 1.8) {
         this._removeBall(i);

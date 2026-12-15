@@ -52,13 +52,9 @@
       </div>
 
       <div class="hud-actions">
-        <button class="icon-btn" id="btn-mode" title="Toggle 3D / Classic 2D Arcade (V)">3D [V]</button>
-        <button class="icon-btn" id="btn-diff" title="Cycle Difficulty">MED</button>
-        <button class="icon-btn" id="btn-sens" title="Cycle Paddle Sensitivity">SENS: MED</button>
-        <button class="icon-btn" id="btn-camera" title="Switch Camera (C)">CAM [C]</button>
-        <button class="icon-btn" id="btn-audio" title="Toggle Audio (M)">SFX [M]</button>
-        <button class="icon-btn" id="btn-full" title="Fullscreen (F / Esc to exit)">FULL [F]</button>
-        <button class="icon-btn" id="btn-pause" title="Pause (P)">PAUSE [P]</button>
+        <button class="icon-btn" id="btn-audio" title="Toggle Audio (M)">SFX</button>
+        <button class="icon-btn" id="btn-full" title="Fullscreen (F / Esc to exit)">FULL</button>
+        <button class="icon-btn" id="btn-pause" title="Settings & Help (P)">⚙ SETTINGS</button>
       </div>
     </header>
 
@@ -87,13 +83,16 @@
     <!-- Active Power-up Toast -->
     <div class="toast hidden" id="toast-banner">MULTI-BALL!</div>
 
-    <!-- Center Overlay (Start / Pause / Game Over / Level Clear) -->
-    <section class="overlay" id="overlay">
+    <!-- Minimal non-blocking launch prompt (disappears as soon as ball launches) -->
+    <div class="launch-hint" id="launch-hint">Press <kbd>Space</kbd> or Tap to Launch · <kbd>←</kbd><kbd>→</kbd> to Move</div>
+
+    <!-- Settings / Help / Game Over Overlay (hidden by default so you jump straight into the game) -->
+    <section class="overlay hidden" id="overlay">
       <div class="overlay-card">
-        <p class="overlay-eyebrow">3D PHYSICS · BLENDER ASSETS · 3 WORLDS</p>
+        <p class="overlay-eyebrow">SETTINGS &amp; HELP</p>
         <h1 class="overlay-title" id="overlay-title">BRICKS 3D</h1>
         <p class="overlay-subtitle" id="overlay-subtitle">
-          Classic arcade brick-breaker reimagined in 3D with shattering rigid-body physics and live world switching.
+          Adjust mode, world, difficulty, or paddle speed anytime.
         </p>
 
         <div class="sens-row" role="group" aria-label="Game View Mode">
@@ -130,14 +129,18 @@
 
         <div class="controls-grid">
           <div class="control-item"><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd><span>Move · Double-Tap Boost</span></div>
-          <div class="control-item"><kbd>Space</kbd> / <kbd>Tap</kbd><span>Launch Ball / Start</span></div>
+          <div class="control-item"><kbd>Space</kbd> / <kbd>Tap</kbd><span>Launch Ball</span></div>
           <div class="control-item"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd><span>Switch 3D World</span></div>
           <div class="control-item"><kbd>V</kbd> / <kbd>F</kbd><span>2D Arcade · Fullscreen</span></div>
-          <div class="control-item"><kbd>C</kbd> / <kbd>Q</kbd><kbd>E</kbd><span>Camera & Orbit</span></div>
-          <div class="control-item"><kbd>P</kbd> / <kbd>M</kbd><span>Pause · Mute</span></div>
+          <div class="control-item"><kbd>C</kbd> / <kbd>Q</kbd><kbd>E</kbd><span>Camera &amp; Orbit</span></div>
+          <div class="control-item"><kbd>P</kbd> / <kbd>M</kbd><span>Settings · Mute</span></div>
         </div>
 
-        <button class="primary-btn" id="overlay-cta">PLAY — TAP OR PRESS SPACE</button>
+        <p class="offline-note" id="offline-note">
+          Offline play caches automatically after your first visit — no install needed. (Optional: Add to Home Screen for a standalone app icon.)
+        </p>
+
+        <button class="primary-btn" id="overlay-cta">RESUME — TAP OR PRESS SPACE</button>
       </div>
     </section>
 
