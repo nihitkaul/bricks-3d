@@ -1,0 +1,19 @@
+{
+  "name": "Bricks 3D — Multi-World 3D Arcade",
+  "short_name": "Bricks 3D",
+  "description": "3D & Classic 2D Arcade Brick Breaker with Blender GLB assets, cannon-es physics, and 3 worlds—works offline.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070b12",
+  "theme_color": "#070b12",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
