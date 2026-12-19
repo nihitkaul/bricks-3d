@@ -13,7 +13,7 @@ export class ArcadeCourt {
   resize() {
     const w = innerWidth, h = innerHeight;
     const mobile = matchMedia("(max-width: 768px), (pointer: coarse)").matches;
-    const top = mobile ? 106 : 124;
+    const top = mobile ? 128 : 146;
     const bottom = mobile ? 80 : 54;
     const { halfW, halfD } = this.arena;
     const scale = Math.min(w / (2 * halfW + 0.8), Math.max(80, h - top - bottom) / (2 * halfD + 0.6));
@@ -30,7 +30,7 @@ export class ArcadeCourt {
   }
 
   burst(pos, color) {
-    if (this.bursts.length < 40) this.bursts.push({ x: pos.x, z: pos.z, color: cssColor(color), age: 0 });
+    if (this.bursts.length < 8) this.bursts.push({ x: pos.x, z: pos.z, color: cssColor(color), age: 0 });
   }
 
   draw(game, dt) {
@@ -69,10 +69,10 @@ export class ArcadeCourt {
       const s = this.bursts[i];
       s.age += dt;
       if (s.age >= 0.25) { this.bursts.splice(i, 1); continue; }
-      c.globalAlpha = 1 - s.age * 4;
+      c.globalAlpha = 0.45 * (1 - s.age * 4);
       c.fillStyle = s.color;
-      for (let j = 0; j < 8; j++) {
-        const a = j * Math.PI / 4;
+      for (let j = 0; j < 4; j++) {
+        const a = j * Math.PI / 2;
         c.fillRect(s.x + Math.cos(a) * s.age * 6, s.z + Math.sin(a) * s.age * 5, 0.14, 0.14);
       }
     }
@@ -90,11 +90,22 @@ export class ArcadeCourt {
     c.fillRect(x, y, game.paddleWidth, paddleDepth);
     c.fillStyle = "#e0faff";
     c.fillRect(x + 0.28, y, game.paddleWidth - 0.56, paddleDepth * 0.72);
+    // Keep a steady white silhouette across brick colors and power-ups.
+    // The extra visual margin does not change the collision radius.
+    c.strokeStyle = "#02050c";
+    c.lineWidth = 0.12;
     for (const b of game.balls) {
-      c.fillStyle = game.fireballTimer > 0 ? "#ff8533" : "#ffffff";
       c.beginPath();
-      c.arc(b.x, b.z, ballRadius, 0, Math.PI * 2);
+      c.arc(b.x, b.z, ballRadius + 0.15, 0, Math.PI * 2);
+      c.fillStyle = "#ffffff";
       c.fill();
+      c.stroke();
+      if (game.fireballTimer > 0) {
+        c.beginPath();
+        c.arc(b.x, b.z, 0.28, 0, Math.PI * 2);
+        c.fillStyle = "#ff6500";
+        c.fill();
+      }
     }
   }
 }

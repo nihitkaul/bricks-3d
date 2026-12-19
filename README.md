@@ -45,7 +45,7 @@ In each world and Arcade, tap Right briefly, then double-tap and hold for the 2.
 
 The animation loop consumes short keyboard presses once and polls held keys each frame. When directions overlap, the newest press wins. Releasing it resumes the held direction. A reversal cancels the double-tap sequence. The 3D camera stays centered during paddle movement.
 
-- **Arcade** uses src/arcade.js to draw the court, pickups, bursts, paddle and balls from shared gameplay coordinates on Canvas 2D. The original canvas still captures pointer input. WebGL and the Blender assets are required at startup. Arcade skips WebGL rendering and Cannon simulation during play.
+- **Arcade** uses src/arcade.js to draw the court, pickups, bursts, paddle and balls from shared gameplay coordinates on Canvas 2D. The white ball has a dark outline and a larger visual diameter than its collision circle. Fireball adds an orange center. Check contrast over bright bricks, the paddle and the empty court. Keep announcements above the court and avoid scanlines. The original canvas still captures pointer input. WebGL and the Blender assets are required at startup. Arcade skips WebGL rendering and Cannon simulation during play.
 - **3D** limits the drawing buffer to 1.6 million pixels and twice CSS resolution. The HUD stays native. Dynamic shadows and backdrop blur are off. Fragment physics in src/physics.js reserves capacity before allocation, with up to 32 shards, 36 sparks and 10 dust puffs. Shards bounce off the arena and pass through each other. Large displays may look softer.
 
 ### Browser regression test

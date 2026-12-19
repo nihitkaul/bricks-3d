@@ -460,25 +460,25 @@ html, body, #app {
   border-color: transparent;
 }
 
-/* Classic 2D Arcade Mode subtle retro CRT scanlines & clean HUD */
+/* Classic 2D Arcade */
 html[data-mode="2d"] {
   --accent: #facc15;
   --accent-glow: rgba(250, 204, 21, 0.4);
 }
 
-html[data-mode="2d"] #app::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 5;
-  background: repeating-linear-gradient(
-    0deg,
-    rgba(0, 0, 0, 0.13) 0px,
-    rgba(0, 0, 0, 0.13) 1px,
-    transparent 1px,
-    transparent 3px
-  );
+/* Reserve the strip above the court so announcements never cover the ball. */
+html[data-mode="2d"] .toast {
+  top: 120px;
+  padding: 3px 10px;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  background: #142135;
+  color: #ffdf72;
+  box-shadow: none;
+}
+@media (max-width: 768px), (pointer: coarse) {
+  html[data-mode="2d"] .toast { top: 103px; }
 }
 
 .world-switcher {
