@@ -239,7 +239,7 @@ class Bricks3DGame {
 
     // Jump straight into gameplay on load (welcome/settings overlay hidden by default)
     this.state = "playing";
-    this.viewMode = "3d"; // '3d' | '2d' (Classic 2D Arcade)
+    this.viewMode = "2d"; // '3d' | '2d' (Classic 2D Arcade)
     this.difficultyKey = "medium";
     this.diff = DIFFICULTIES.medium;
     const savedSens = (() => {
@@ -571,8 +571,7 @@ class Bricks3DGame {
     await this._loadBlenderModels();
     this.env = new EnvironmentManager(this.scene, ARENA, this.models);
     this._createPaddle();
-    this.switchWorld("nature", true);
-    this._buildLevel(0);
+    this.setViewMode(this.viewMode, true);
     this._spawnBall(true);
     this._syncHUD();
 

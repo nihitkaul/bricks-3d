@@ -33,7 +33,7 @@ Pushes to `main` auto-deploy via Cloudflare Workers Builds (`wrangler.jsonc`), o
 
 From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1` and open http://127.0.0.1:8743 in a WebGL 2 browser. No build, API, or environment variables are required. Three.js and cannon-es are vendored.
 
-1. During play select **2D Arcade** beside Orbital Station. Check the overhead court and single active selection. Selecting Arcade again should leave play unchanged.
+1. Fresh loads open in **2D Arcade**. Press Space or tap to launch. R restarts in the current mode. Choose a 3D world, then select **2D Arcade** beside Orbital Station. Check the overhead court and single active selection. Selecting Arcade again should leave play unchanged.
 2. Select Neon Mall and verify its 3D scene returns. Test V to toggle dimensions and 1–3 to return to each world. Switching dimensions rebuilds the current level.
 3. Check all four choices fit at phone width. Run `node --check src/game.js && node --check sw.js` with Node 22+ for syntax.
 

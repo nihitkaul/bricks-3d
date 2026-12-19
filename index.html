@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-world="nature">
+<html lang="en" data-world="nature" data-mode="2d">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -30,7 +30,7 @@
     <header class="hud-top">
       <div class="hud-brand">
         <span class="brand-title">BRICKS 3D</span>
-        <span class="brand-badge" id="world-label">NATURE GLADE</span>
+        <span class="brand-badge" id="world-label">CLASSIC 2D ARCADE</span>
       </div>
 
       <div class="hud-stats">
@@ -61,7 +61,7 @@
 
     <!-- Environment Switcher Bar -->
     <nav class="world-switcher" aria-label="Worlds and arcade">
-      <button class="world-btn active" data-world-target="nature">
+      <button class="world-btn" data-world-target="nature">
         <span class="key-cap">1</span> Nature Glade
       </button>
       <button class="world-btn" data-world-target="mall">
@@ -70,14 +70,14 @@
       <button class="world-btn" data-world-target="space">
         <span class="key-cap">3</span> Orbital Station
       </button>
-      <button class="world-btn" data-mode="2d">
+      <button class="world-btn active" data-mode="2d">
         <span class="key-cap">V</span> 2D Arcade
       </button>
     </nav>
 
     <!-- Active World Mechanic & Boss Health HUD -->
     <div class="sub-hud">
-      <div class="mechanic-badge" id="mechanic-badge">MUSHROOM BUMPERS · WIND GUSTS</div>
+      <div class="mechanic-badge" id="mechanic-badge">PURE CLASSIC BREAKOUT · FLAT 2D</div>
       <div class="boss-hud hidden" id="boss-hud">
         <span class="boss-label">PRISM OVERLORD</span>
         <div class="boss-bar-track"><div class="boss-bar-fill" id="boss-bar-fill"></div></div>
@@ -102,8 +102,8 @@
         <div class="sens-row" role="group" aria-label="Game View Mode">
           <span class="sens-label">PLAY MODE</span>
           <div class="sens-picker">
-            <button class="mode-btn active" data-mode="3d">3D WORLDS</button>
-            <button class="mode-btn" data-mode="2d">CLASSIC 2D ARCADE</button>
+            <button class="mode-btn" data-mode="3d">3D WORLDS</button>
+            <button class="mode-btn active" data-mode="2d">CLASSIC 2D ARCADE</button>
           </div>
         </div>
 

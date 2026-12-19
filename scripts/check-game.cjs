@@ -8,7 +8,10 @@ async function check(page) {
   await page.goto("http://127.0.0.1:8743");
   await page.waitForFunction(() => window.__bricks3d?.env);
   const bar = page.locator(".world-btn");
-  await bar.last().click();
+  assert.equal(await page.locator(".world-btn.active").getAttribute("data-mode"), "2d");
+  assert.equal(await page.evaluate(() => window.__bricks3d.viewMode), "2d");
+  await page.keyboard.press("r");
+  assert.equal(await page.evaluate(() => window.__bricks3d.viewMode), "2d");
   await page.touchscreen.tap(720, 520);
   console.log(await page.evaluate(async () => {
     const g = window.__bricks3d;
