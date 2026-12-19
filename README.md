@@ -31,7 +31,7 @@ Pushes to `main` auto-deploy via Cloudflare Workers Builds (`wrangler.jsonc`), o
 
 ## Local run and menu smoke test
 
-From the repository root run `python3 -m http.server 8000 --bind 127.0.0.1` and open http://127.0.0.1:8000 in a WebGL 2 browser. No build, API, or environment variables are required. Three.js and cannon-es are vendored.
+From the repository root run `python3 -m http.server 8743 --bind 127.0.0.1` and open http://127.0.0.1:8743 in a WebGL 2 browser. No build, API, or environment variables are required. Three.js and cannon-es are vendored.
 
 1. During play select **2D Arcade** beside Orbital Station. Check the overhead court and single active selection. Selecting Arcade again should leave play unchanged.
 2. Select Neon Mall and verify its 3D scene returns. Test V to toggle dimensions and 1–3 to return to each world. Switching dimensions rebuilds the current level.
@@ -43,4 +43,19 @@ The controls in index.html share mode and world handlers in src/game.js. setView
 
 In each world and Arcade, tap Right briefly, then double-tap and hold for the 2.25× boost. Release to stop, press A to reverse and switch windows while holding it. Returning should leave the paddle stationary. Use sensitivity settings for finer movement.
 
-The animation loop consumes short keyboard presses once and polls held keys each frame. TNT keeps its flash and shake without freezing play. Arcade skips hidden world animation. Cannon steps only for active shards. The renderer requests high performance, caps pixel ratio at 1.25 and uses ball contact rings without dynamic shadow maps. High-density screens may look softer. For stutter, compare frame intervals in browser Performance tools in the same world and viewport after initial loading.
+The animation loop consumes short keyboard presses once and polls held keys each frame. When directions overlap, the newest press wins. Releasing it resumes the held direction. A reversal cancels the double-tap sequence. The 3D camera stays centered during paddle movement.
+
+- **Arcade** uses src/arcade.js to draw the court, pickups, bursts, paddle and balls from shared gameplay coordinates on Canvas 2D. The original canvas still captures pointer input. WebGL and the Blender assets are required at startup. Arcade skips WebGL rendering and Cannon simulation during play.
+- **3D** limits the drawing buffer to 1.6 million pixels and twice CSS resolution. The HUD stays native. Dynamic shadows and backdrop blur are off. Fragment physics in src/physics.js reserves capacity before allocation, with up to 32 shards, 36 sparks and 10 dust puffs. Shards bounce off the arena and pass through each other. Large displays may look softer.
+
+### Browser regression test
+
+With the local server above running on port 8743, use Node 22+, npm and installed Google Chrome. Run from the project root in a second terminal. Playwright is only needed for this test. Keep dependencies outside the static deployment directory.
+
+```sh
+test_dir=$(mktemp -d)
+npm install --prefix "$test_dir" playwright
+NODE_PATH="$test_dir/node_modules" node scripts/check-game.cjs
+```
+
+The test injects touch and keyboard events, forces a miss and level clears, exercises pickups and explosions, checks Arcade skips WebGL frames and returns to each 3D world. Frame timing is diagnostic and varies by machine. It does not measure physical key-to-display latency. For stutter, compare the same viewport and world in browser Performance tools and include the first TNT blast.

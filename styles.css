@@ -1,7 +1,7 @@
 :root {
   --accent: #4ade80;
   --accent-glow: rgba(74, 222, 128, 0.35);
-  --surface: rgba(12, 18, 24, 0.72);
+  --surface: rgba(12, 18, 24, 0.88);
   --surface-border: rgba(255, 255, 255, 0.14);
   --text: #f8fafc;
   --muted: #94a3b8;
@@ -69,7 +69,6 @@ html, body, #app {
   gap: 10px;
   background: var(--surface);
   border: 1px solid var(--surface-border);
-  backdrop-filter: blur(12px);
   padding: 8px 14px;
   border-radius: 12px;
 }
@@ -105,7 +104,6 @@ html, body, #app {
   padding: 6px 12px;
   background: var(--surface);
   border: 1px solid var(--surface-border);
-  backdrop-filter: blur(12px);
   border-radius: 12px;
 }
 
@@ -141,7 +139,6 @@ html, body, #app {
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--surface-border);
-  backdrop-filter: blur(12px);
   padding: 8px 11px;
   border-radius: 10px;
   font-size: 11px;
@@ -167,7 +164,6 @@ html, body, #app {
   padding: 6px;
   background: var(--surface);
   border: 1px solid var(--surface-border);
-  backdrop-filter: blur(14px);
   border-radius: 14px;
   z-index: 10;
 }
@@ -233,7 +229,6 @@ html, body, #app {
   border: 1px solid var(--accent-glow);
   padding: 4px 12px;
   border-radius: 999px;
-  backdrop-filter: blur(8px);
   white-space: nowrap;
 }
 
@@ -246,7 +241,6 @@ html, body, #app {
   box-shadow: 0 0 22px rgba(244, 63, 94, 0.35);
   padding: 6px 14px;
   border-radius: 999px;
-  backdrop-filter: blur(10px);
 }
 
 .boss-label {
@@ -301,7 +295,6 @@ html, body, #app {
   background: rgba(8, 14, 24, 0.78);
   border: 1px solid var(--accent-glow);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(10px);
   font-size: 13px;
   font-weight: 600;
   color: var(--text);
@@ -325,7 +318,6 @@ html, body, #app {
   align-items: center;
   justify-content: center;
   background: rgba(5, 9, 16, 0.58);
-  backdrop-filter: blur(8px);
   z-index: 20;
   transition: opacity 0.25s ease;
 }
@@ -567,7 +559,6 @@ kbd {
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--surface-border);
-  backdrop-filter: blur(10px);
   font-size: 11px;
   color: var(--muted);
   pointer-events: none;
@@ -605,7 +596,6 @@ kbd {
   border-radius: 14px;
   border: 1px solid var(--surface-border);
   background: var(--surface);
-  backdrop-filter: blur(12px);
   color: var(--text);
   font-size: 20px;
   font-weight: 800;
@@ -735,3 +725,16 @@ kbd {
     display: flex;
   }
 }
+
+/* Leave the original canvas in place as the pointer capture surface. */
+#arcade-canvas {
+  display: none;
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+html[data-mode="2d"] #game-canvas { opacity: 0; }
+html[data-mode="2d"] #arcade-canvas { display: block; }
+html[data-mode="2d"] .sub-hud { display: none; }
+html[data-mode="2d"] .launch-hint { bottom: 38%; font-size: clamp(9px, 2.6vw, 13px); }

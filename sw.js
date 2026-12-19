@@ -4,7 +4,7 @@
  * so the game runs 100% offline on desktop and mobile after a single visit.
  */
 
-const CACHE_NAME = "bricks-3d-offline-v4";
+const CACHE_NAME = "bricks-3d-offline-v5";
 
 const PRECACHE_URLS = [
   "./",
@@ -13,6 +13,7 @@ const PRECACHE_URLS = [
   "./manifest.webmanifest",
   "./assets/icon.svg",
   "./src/game.js",
+  "./src/arcade.js",
   "./src/environments.js",
   "./src/physics.js",
   "./src/audio.js",

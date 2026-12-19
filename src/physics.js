@@ -1,7 +1,6 @@
 /**
  * Realistic 3D fracture, debris, sparks, and dust-puff physics engine (cannon-es + Three.js).
- * Breaks bricks into varied jagged 3D chunks (halves, wedges, splinters, rubble) matching
- * the world's PBR surface material, accompanied by directional sparks and dust clouds.
+ * Lightweight fragments bounce on arena surfaces alongside sparks and dust.
  */
 
 import * as THREE from "three";
@@ -46,12 +45,6 @@ export class DebrisPhysics {
       new CANNON.ContactMaterial(bounceMat, floorPhysMat, {
         friction: 0.42,
         restitution: 0.48,
-      })
-    );
-    this.world.addContactMaterial(
-      new CANNON.ContactMaterial(bounceMat, bounceMat, {
-        friction: 0.35,
-        restitution: 0.4,
       })
     );
     this.debrisMat = bounceMat;
@@ -114,83 +107,20 @@ export class DebrisPhysics {
     this.dustPuffs = [];
   }
 
-  _makeShardMaterial(colorHex, opts = {}) {
-    const { world = "nature", armored = false, tnt = false, brickPBR = null } = opts;
-
-    if (tnt) {
-      return new THREE.MeshStandardMaterial({
-        color: 0x261816,
-        emissive: 0xff5a1f,
-        emissiveIntensity: 1.4,
-        roughness: 0.65,
-        metalness: 0.25,
-        transparent: true,
-        opacity: 1,
-      });
-    }
-
-    if (armored) {
-      return new THREE.MeshStandardMaterial({
-        color: 0xb8c4d4,
-        metalness: 0.88,
-        roughness: 0.28,
-        bumpMap: brickPBR?.armored?.bumpMap || null,
-        bumpScale: 0.04,
-        transparent: true,
-        opacity: 1,
-      });
-    }
-
-    if (world === "mall") {
-      return new THREE.MeshPhysicalMaterial({
-        color: colorHex,
-        roughness: 0.14,
-        metalness: 0.14,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.08,
-        transparent: true,
-        opacity: 1,
-      });
-    }
-
-    if (world === "space") {
-      return new THREE.MeshStandardMaterial({
-        color: colorHex,
-        roughness: 0.26,
-        metalness: 0.82,
-        bumpMap: brickPBR?.space?.bumpMap || null,
-        bumpScale: 0.03,
-        emissive: colorHex,
-        emissiveIntensity: 0.14,
-        transparent: true,
-        opacity: 1,
-      });
-    }
-
-    // Nature Glade: rough chiseled stone / terracotta masonry
-    return new THREE.MeshStandardMaterial({
-      color: colorHex,
-      roughness: 0.84,
-      metalness: 0.04,
-      bumpMap: brickPBR?.nature?.bumpMap || null,
-      bumpScale: 0.06,
-      transparent: true,
-      opacity: 1,
-    });
-  }
-
   spawnBrickShatter(position, colorHex, impactVel, count = 9, opts = {}) {
     const { world = "nature", armored = false, tnt = false } = opts;
-    const baseMat = this._makeShardMaterial(colorHex, opts);
+    // Reserve space before allocating. A chain explosion can hit many bricks
+    // in one frame. Keep transient debris on the existing unlit shader.
+    const shardColor = tnt ? 0xff681f : armored ? 0xb8c4d4 : colorHex;
 
     // 1. Spawn fractured 3D rigid-body chunks distributed across the brick volume
-    const totalChunks = tnt ? Math.max(12, count) : Math.max(9, count);
+    const totalChunks = Math.min(count, tnt ? 8 : 5, 32 - this.shards.length);
     for (let i = 0; i < totalChunks; i++) {
       // Mix of 2 larger broken halves + medium chunks + fast small splinters
       const tmplIdx =
-        i < 2 ? 0 : i < 5 ? 1 : i < 7 ? 2 : i < 9 ? 3 : 4;
+        i % this.chunkTemplates.length;
       const tmpl = this.chunkTemplates[tmplIdx];
-      const mat = baseMat.clone();
+      const mat = new THREE.MeshBasicMaterial({ color: shardColor, transparent: true });
       const mesh = new THREE.Mesh(tmpl.geo, mat);
       mesh.castShadow = i < 5;
       mesh.receiveShadow = true;
@@ -202,6 +132,9 @@ export class DebrisPhysics {
 
       const body = new CANNON.Body({
         mass: tmpl.mass,
+        // Bounce against the arena, skip shard-to-shard contacts.
+        collisionFilterGroup: 2,
+        collisionFilterMask: 1,
         material: this.debrisMat,
         shape: new CANNON.Box(tmpl.halfExtents),
         position: new CANNON.Vec3(
@@ -228,12 +161,12 @@ export class DebrisPhysics {
       this.shards.push({
         mesh,
         body,
-        life: 1.8 + Math.random() * 1.1,
+        life: 1.0 + Math.random() * 0.7,
       });
     }
 
     // 2. Spawn directional glowing sparks (welding sparks for Space/Armored, embers for TNT, neon for Mall)
-    const sparkCount = tnt ? 18 : armored || world === "space" ? 12 : world === "mall" ? 9 : 5;
+    const sparkCount = Math.min(tnt ? 10 : armored || world === "space" ? 6 : 4, 36 - this.sparks.length);
     const sparkColor = tnt
       ? 0xff8c2b
       : armored
@@ -269,7 +202,7 @@ export class DebrisPhysics {
     }
 
     // 3. Spawn expanding dust / smoke puffs at fracture origin
-    const dustCount = tnt ? 6 : world === "nature" ? 4 : 2;
+    const dustCount = Math.min(tnt ? 3 : 1, 10 - this.dustPuffs.length);
     const dustColor = tnt
       ? 0x3b2c26
       : world === "nature"
@@ -279,10 +212,8 @@ export class DebrisPhysics {
           : 0x93c5fd;
 
     for (let i = 0; i < dustCount; i++) {
-      const dMat = new THREE.MeshStandardMaterial({
+      const dMat = new THREE.MeshBasicMaterial({
         color: dustColor,
-        roughness: 0.95,
-        metalness: 0,
         transparent: true,
         opacity: tnt ? 0.58 : 0.36,
         depthWrite: false,
@@ -304,26 +235,6 @@ export class DebrisPhysics {
         maxLife: 0.9,
         baseOpacity: dMat.opacity,
       });
-    }
-
-    baseMat.dispose();
-
-    // Performance caps for smooth 60fps on mobile & desktop
-    while (this.shards.length > 125) {
-      const oldest = this.shards.shift();
-      this.world.removeBody(oldest.body);
-      this.scene.remove(oldest.mesh);
-      oldest.mesh.material.dispose();
-    }
-    while (this.sparks.length > 140) {
-      const oldest = this.sparks.shift();
-      this.scene.remove(oldest.mesh);
-      oldest.mesh.material.dispose();
-    }
-    while (this.dustPuffs.length > 48) {
-      const oldest = this.dustPuffs.shift();
-      this.scene.remove(oldest.mesh);
-      oldest.mesh.material.dispose();
     }
   }
 

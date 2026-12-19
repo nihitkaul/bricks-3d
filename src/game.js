@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { ArcadeCourt } from "./arcade.js";
 import { ArcadeAudio } from "./audio.js";
 import { EnvironmentManager, WORLD_CONFIGS } from "./environments.js";
 import { DebrisPhysics } from "./physics.js";
@@ -211,10 +212,10 @@ const CLASSIC_2D_LEVELS = [
 ];
 
 const CAMERA_MODES = [
-  { name: "3D Chase", pos: new THREE.Vector3(0, 9.2, 18.6), look: new THREE.Vector3(0, 1.1, -1.8), parallax: 0.28 },
-  { name: "Low Hero 3D", pos: new THREE.Vector3(0, 6.2, 17.4), look: new THREE.Vector3(0, 1.5, -3.2), parallax: 0.36 },
-  { name: "Arcade Tilt", pos: new THREE.Vector3(0, 14.5, 18.5), look: new THREE.Vector3(0, 0.5, 0.2), parallax: 0.14 },
-  { name: "Overhead", pos: new THREE.Vector3(0, 22.8, 10.2), look: new THREE.Vector3(0, 0, 0.4), parallax: 0.05 },
+  { name: "3D Chase", pos: new THREE.Vector3(0, 9.2, 18.6), look: new THREE.Vector3(0, 1.1, -1.8) },
+  { name: "Low Hero 3D", pos: new THREE.Vector3(0, 6.2, 17.4), look: new THREE.Vector3(0, 1.5, -3.2) },
+  { name: "Arcade Tilt", pos: new THREE.Vector3(0, 14.5, 18.5), look: new THREE.Vector3(0, 0.5, 0.2) },
+  { name: "Overhead", pos: new THREE.Vector3(0, 22.8, 10.2), look: new THREE.Vector3(0, 0, 0.4) },
 ];
 
 const POWERUPS = [
@@ -233,6 +234,8 @@ class Bricks3DGame {
     this.models = {};
     this.keys = new Set();
     this.pendingMoves = new Set();
+    this.lastHorizontal = 0;
+    this.lastVertical = 0;
 
     // Jump straight into gameplay on load (welcome/settings overlay hidden by default)
     this.state = "playing";
@@ -292,6 +295,7 @@ class Bricks3DGame {
     this.bossProjectiles = [];
 
     this._bindDOM();
+    this.arcade = new ArcadeCourt(document.getElementById("arcade-canvas"), ARENA);
     this._initThree();
     this._boot();
   }
@@ -371,6 +375,10 @@ class Bricks3DGame {
     window.addEventListener("keydown", (e) => this._onKeyDown(e));
     window.addEventListener("keyup", (e) => this.keys.delete(e.code));
     window.addEventListener("blur", () => {
+      this.touchInput.dragging = this.touchInput.left = this.touchInput.right = false;
+      this.touchInput.pointerId = null;
+      this.ui.touchLeft?.classList.remove("pressed");
+      this.ui.touchRight?.classList.remove("pressed");
       this.keys.clear();
       this.pendingMoves.clear();
       this.boost.activeDir = 0;
@@ -456,8 +464,7 @@ class Bricks3DGame {
 
   _initThree() {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+
     // Use the ball contact rings without a second scene pass for shadows.
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
@@ -708,6 +715,7 @@ class Bricks3DGame {
   }
 
   _buildLevel(idx) {
+    this.arcade.bursts.length = 0;
     this.bricks.forEach((b) => this.scene.remove(b.mesh));
     this.bricks = [];
     this.powerUps.forEach((p) => this.scene.remove(p.mesh));
@@ -776,11 +784,8 @@ class Bricks3DGame {
               }
             });
           } else if (is2D) {
-            // Crisp flat-top retro arcade 2D brick block
-            mesh = new THREE.Mesh(
-              new THREE.BoxGeometry(1.66, 0.34, 0.82),
-              new THREE.MeshBasicMaterial({ color: colorHex })
-            );
+            // Only the transform is needed by the shared collision code.
+            mesh = new THREE.Object3D();
           } else {
             mesh = new THREE.Mesh(
               new THREE.BoxGeometry(1.6, 0.72, 0.88),
@@ -880,7 +885,13 @@ class Bricks3DGame {
       });
   }
 
+  _shatter(pos, color, velocity, count, options) {
+    if (this.viewMode === "2d") this.arcade.burst(pos, color);
+    else this.physics.spawnBrickShatter(pos, color, velocity, count, options);
+  }
+
   _spawnShockwave(pos, colorHex = 0xff6b2b) {
+    if (this.viewMode === "2d") return;
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.3, 0.7, 28),
       new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
@@ -909,12 +920,12 @@ class Bricks3DGame {
         const posCopy = nb.mesh.position.clone();
         const wasTnt = nb.tnt;
         this.score += (nb.armored ? 220 : 120) * Math.min(Math.max(1, this.combo), 5);
-        this.physics.spawnBrickShatter(
+        this._shatter(
           posCopy,
           nb.colorHex,
           { x: (nb.x - origin.x) * 4.5, z: (nb.z - origin.z) * 4.5 },
           10,
-          { world: this.currentWorld, armored: nb.armored, tnt: wasTnt, brickPBR: this.brickPBR }
+          { world: this.currentWorld, armored: nb.armored, tnt: wasTnt }
         );
         this.scene.remove(nb.mesh);
         this.bricks.splice(j, 1);
@@ -951,12 +962,12 @@ class Bricks3DGame {
       this.shakeTime = 0.45;
       this._spawnShockwave(pos, 0xf43f5e);
       for (let k = 0; k < 3; k++) {
-        this.physics.spawnBrickShatter(
+        this._shatter(
           pos,
           k % 2 === 0 ? 0xf43f5e : 0xfbbf24,
           { x: 0, z: 0 },
           12,
-          { world: this.currentWorld, armored: k === 1, tnt: true, brickPBR: this.brickPBR }
+          { world: this.currentWorld, armored: k === 1, tnt: true }
         );
       }
       this._clearBoss();
@@ -1242,23 +1253,8 @@ class Bricks3DGame {
 
     if (this.env) {
       if (is2D) {
-        // Classic pure-black retro arcade court
-        Object.values(this.env.worldGroups).forEach((g) => { g.visible = false; });
-        if (this.env.skyDome) this.env.skyDome.visible = false;
-        this.scene.background = new THREE.Color(0x05070d);
-        this.scene.fog = null;
-        this.arenaMeshes.floor.material.map = null;
-        this.arenaMeshes.floor.material.bumpMap = null;
-        this.arenaMeshes.floor.material.roughnessMap = null;
-        this.arenaMeshes.floor.material.color.setHex(0x090d16);
-        this.arenaMeshes.floor.material.roughness = 1.0;
-        this.arenaMeshes.floor.material.metalness = 0.0;
-        this.arenaMeshes.floor.material.needsUpdate = true;
-        this.arenaMeshes.rails.forEach((r) => {
-          r.material.color.setHex(0x38bdf8);
-          r.material.emissive.setHex(0x0ea5e9);
-          r.material.emissiveIntensity = 0.9;
-        });
+        this.physics.clear();
+        this.arcade.resize();
         this.ui.worldLabel.textContent = "CLASSIC 2D ARCADE";
         if (this.ui.mechanicBadge) this.ui.mechanicBadge.textContent = "PURE CLASSIC BREAKOUT · FLAT 2D";
       } else {
@@ -1385,6 +1381,9 @@ class Bricks3DGame {
 
   _recordDirectionalTap(side) {
     const now = performance.now();
+    this.lastHorizontal = side === "left" ? -1 : 1;
+    // A reversal breaks the double-tap sequence.
+    this.boost.lastTapTime[side === "left" ? "right" : "left"] = 0;
     const prev = this.boost.lastTapTime[side] || 0;
     this.boost.lastTapTime[side] = now;
     if (prev && now - prev <= 280) {
@@ -1400,6 +1399,8 @@ class Bricks3DGame {
     if (this.state === "playing" && /^(Arrow(Left|Right|Up|Down)|Key[AWSD])$/.test(e.code)) {
       // Keep a quick press even if keyup arrives before the next frame.
       this.pendingMoves.add(e.code);
+      if (e.code === "ArrowUp" || e.code === "KeyW") this.lastVertical = -1;
+      if (e.code === "ArrowDown" || e.code === "KeyS") this.lastVertical = 1;
       if (e.code === "ArrowLeft" || e.code === "KeyA") this._recordDirectionalTap("left");
       else if (e.code === "ArrowRight" || e.code === "KeyD") this._recordDirectionalTap("right");
     }
@@ -1427,11 +1428,15 @@ class Bricks3DGame {
   }
 
   _onResize() {
+    if (this.viewMode === "2d") this.arcade.resize();
     const aspect = window.innerWidth / window.innerHeight;
     this.camera.aspect = aspect;
     this.camera.fov = aspect < 0.85 ? 60 : aspect < 1.1 ? 54 : 50;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    // Bound GPU work on Retina and large external displays. HUD stays native.
+    const { innerWidth: width, innerHeight: height, devicePixelRatio } = window;
+    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(1600000 / (width * height)));
+    this.renderer.setDrawingBufferSize(width, height, ratio);
   }
 
   _syncHUD() {
@@ -1454,15 +1459,15 @@ class Bricks3DGame {
 
   _updateGameplay(dt, elapsed) {
     const down = code => this.keys.has(code) || this.pendingMoves.has(code);
-    // 3D Paddle movement
+    // Keep moving through overlapping direction changes.
     const left = down("ArrowLeft") || down("KeyA") || this.touchInput.left;
     const right = down("ArrowRight") || down("KeyD") || this.touchInput.right;
     const forward = down("ArrowUp") || down("KeyW");
     const back = down("ArrowDown") || down("KeyS");
 
     this.pendingMoves.clear();
-    const moveDirX = (right ? 1 : 0) - (left ? 1 : 0);
-    const moveDirZ = (back ? 1 : 0) - (forward ? 1 : 0);
+    const moveDirX = left && right ? this.lastHorizontal : Number(right) - Number(left);
+    const moveDirZ = forward && back ? this.lastVertical : Number(back) - Number(forward);
 
     // Boost only while holding the second tap. Release and reverse immediately.
     if (moveDirX !== this.boost.activeDir) this.boost.activeDir = 0;
@@ -1470,7 +1475,7 @@ class Bricks3DGame {
 
     const is2D = this.viewMode === "2d";
 
-    if (!this.touchInput.dragging) {
+    if (!this.touchInput.dragging || moveDirX || moveDirZ) {
       const speedMult = (isBoosting ? 2.25 : 1.0) * this.sens.speedMult;
       this.paddleVelX = moveDirX * 21.0 * speedMult;
       this.paddleX += this.paddleVelX * dt;
@@ -1644,6 +1649,7 @@ class Bricks3DGame {
         b.x = this.paddleX + (b.attachOffsetX || 0);
         b.y = ARENA.ballRadius + 0.08;
         b.z = this.paddleZ - 0.85;
+        if (is2D) continue;
         b.mesh.position.set(b.x, b.y, b.z);
         b.shadowRing.position.set(b.x, 0.03, b.z);
         b.trail.forEach((t) => t.position.set(b.x, b.y, b.z));
@@ -1818,12 +1824,12 @@ class Bricks3DGame {
             sh.hp -= 1;
             this.audio.brickHit(this.combo, sh.hp > 0);
             if (sh.hp <= 0) {
-              this.physics.spawnBrickShatter(
+              this._shatter(
                 sh.mesh.position,
                 0xcbd5e1,
                 { x: b.vx, z: b.vz },
                 10,
-                { world: this.currentWorld, armored: true, brickPBR: this.brickPBR }
+                { world: this.currentWorld, armored: true }
               );
               this.scene.remove(sh.mesh);
               this.boss.shields.splice(sIdx, 1);
@@ -1865,6 +1871,11 @@ class Bricks3DGame {
         }
       }
 
+      if (b.z > ARENA.halfD + 1.8) {
+        this._removeBall(i);
+        continue;
+      }
+      if (is2D) continue;
       b.mesh.position.set(b.x, b.y, b.z);
       b.rimRing.rotation.x += dt * 7.5;
       b.rimRing.rotation.y += dt * 5.2;
@@ -1889,10 +1900,6 @@ class Bricks3DGame {
       if (i === 0 && this.ballLight) {
         this.ballLight.position.set(b.x, b.y, b.z);
         this.ballLight.color.setHex(isFire ? 0xff6b2b : 0x7ef9ff);
-      }
-
-      if (b.z > ARENA.halfD + 1.8) {
-        this._removeBall(i);
       }
     }
 
@@ -1933,13 +1940,14 @@ class Bricks3DGame {
 
     // Level clear check (must clear both bricks and Boss if Boss level)
     if (this.bricks.length === 0 && !this.boss) {
+      const levels = is2D ? CLASSIC_2D_LEVELS : LEVELS;
       this.audio.levelClear();
       this.levelIdx += 1;
-      if (this.levelIdx >= LEVELS.length) {
+      if (this.levelIdx >= levels.length) {
         this.state = "victory";
-        this._showOverlay("VICTORY!", `You conquered all 3D arenas & the Prism Overlord with ${this.score.toLocaleString()} points!`, "PLAY AGAIN — TAP OR SPACE");
+        this._showOverlay("VICTORY!", is2D ? `Arcade cleared with ${this.score.toLocaleString()} points!` : `You conquered all 3D arenas & the Prism Overlord with ${this.score.toLocaleString()} points!`, "PLAY AGAIN — TAP OR SPACE");
       } else {
-        this._showToast(`LEVEL ${this.levelIdx + 1}: ${LEVELS[this.levelIdx].name.toUpperCase()}`);
+        this._showToast(`LEVEL ${this.levelIdx + 1}: ${levels[this.levelIdx].name.toUpperCase()}`);
         while (this.balls.length > 0) this._removeBall(0);
         this._buildLevel(this.levelIdx);
         this._spawnBall(true);
@@ -1960,12 +1968,12 @@ class Bricks3DGame {
       const posCopy = brick.mesh.position.clone();
       const wasTnt = brick.tnt;
       this.score += Math.round((brick.armored ? 220 : 120) * Math.min(this.combo, 5) * this.diff.scoreMult);
-      this.physics.spawnBrickShatter(
+      this._shatter(
         posCopy,
         brick.colorHex,
         impactVel,
         brick.tnt ? 12 : 9,
-        { world: this.currentWorld, armored: brick.armored, tnt: wasTnt, brickPBR: this.brickPBR }
+        { world: this.currentWorld, armored: brick.armored, tnt: wasTnt }
       );
       if (Math.random() < this.diff.powerUpChance) this._spawnPowerUp(brick.x, brick.y, brick.z);
       this.scene.remove(brick.mesh);
@@ -2041,32 +2049,29 @@ class Bricks3DGame {
       this.impactLight.intensity = THREE.MathUtils.lerp(this.impactLight.intensity, 0, rawDt * 10);
     }
 
+    if (this.viewMode === "2d") {
+      this.shakeTime = 0;
+      this.arcade.draw(this, rawDt);
+      return;
+    }
     this.physics.update(rawDt);
-    if (this.env && this.viewMode === "3d") this.env.update(elapsed, rawDt);
+    if (this.env) this.env.update(elapsed, rawDt);
 
     const aspect = window.innerWidth / window.innerHeight;
-    if (this.viewMode === "2d") {
-      // Pure locked overhead top-down 2D arcade camera
-      const topH = aspect < 1.0 ? 27.5 / Math.max(aspect, 0.56) : 27.0;
-      const desired2D = new THREE.Vector3(0, topH, 0.01);
-      this.camera.position.lerp(desired2D, rawDt * 8.0);
-      this.camera.lookAt(0, 0, 0);
-    } else {
-      const mode = CAMERA_MODES[this.cameraModeIdx];
-      const portraitPullback = aspect < 1.0 ? THREE.MathUtils.clamp(1.0 / Math.max(aspect, 0.52), 1.0, 1.75) : 1.0;
-      const baseRadius = Math.hypot(mode.pos.x, mode.pos.z) * portraitPullback;
-      const orbitX = Math.sin(this.cameraOrbitAngle) * baseRadius + this.paddleX * mode.parallax;
-      const orbitZ = Math.cos(this.cameraOrbitAngle) * baseRadius;
-      const desiredPos = new THREE.Vector3(orbitX, mode.pos.y * (1 + (portraitPullback - 1) * 0.65), orbitZ);
+    const mode = CAMERA_MODES[this.cameraModeIdx];
+    const portraitPullback = aspect < 1.0 ? THREE.MathUtils.clamp(1.0 / Math.max(aspect, 0.52), 1.0, 1.75) : 1.0;
+    const baseRadius = Math.hypot(mode.pos.x, mode.pos.z) * portraitPullback;
+    const orbitX = Math.sin(this.cameraOrbitAngle) * baseRadius;
+    const orbitZ = Math.cos(this.cameraOrbitAngle) * baseRadius;
+    const desiredPos = new THREE.Vector3(orbitX, mode.pos.y * (1 + (portraitPullback - 1) * 0.65), orbitZ);
 
-      this.camera.position.lerp(desiredPos, rawDt * 4.5);
-      if (this.shakeTime > 0) {
-        this.shakeTime -= rawDt;
-        this.camera.position.x += (Math.random() - 0.5) * 0.28;
-        this.camera.position.y += (Math.random() - 0.5) * 0.2;
-      }
-      this.camera.lookAt(mode.look.x + this.paddleX * 0.12, mode.look.y, mode.look.z);
+    this.camera.position.lerp(desiredPos, rawDt * 4.5);
+    if (this.shakeTime > 0) {
+      this.shakeTime -= rawDt;
+      this.camera.position.x += (Math.random() - 0.5) * 0.28;
+      this.camera.position.y += (Math.random() - 0.5) * 0.2;
     }
+    this.camera.lookAt(mode.look);
 
     this.renderer.render(this.scene, this.camera);
   }
