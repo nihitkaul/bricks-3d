@@ -232,6 +232,7 @@ class Bricks3DGame {
     this.audio = new ArcadeAudio();
     this.models = {};
     this.keys = new Set();
+    this.pendingMoves = new Set();
 
     // Jump straight into gameplay on load (welcome/settings overlay hidden by default)
     this.state = "playing";
@@ -265,7 +266,6 @@ class Bricks3DGame {
     this.slowMoTimer = 0;
 
     this.shakeTime = 0;
-    this.hitStopTime = 0;
 
     this.touchInput = {
       left: false,
@@ -281,7 +281,6 @@ class Bricks3DGame {
     this.boost = {
       lastTapTime: { left: 0, right: 0 },
       activeDir: 0, // -1 left, +1 right, 0 off
-      dashTimer: 0,
     };
 
     this.bricks = [];
@@ -371,6 +370,12 @@ class Bricks3DGame {
 
     window.addEventListener("keydown", (e) => this._onKeyDown(e));
     window.addEventListener("keyup", (e) => this.keys.delete(e.code));
+    window.addEventListener("blur", () => {
+      this.keys.clear();
+      this.pendingMoves.clear();
+      this.boost.activeDir = 0;
+      this.boost.lastTapTime.left = this.boost.lastTapTime.right = 0;
+    });
     window.addEventListener("resize", () => this._onResize());
   }
 
@@ -450,11 +455,10 @@ class Bricks3DGame {
   }
 
   _initThree() {
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "default" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Use the ball contact rings without a second scene pass for shadows.
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
 
@@ -891,7 +895,6 @@ class Bricks3DGame {
     this.audio.explosion();
     this._vibrate(38);
     this.shakeTime = 0.24;
-    this.hitStopTime = 0.045;
     this._triggerImpactFlash(origin, 0xff5500);
     this._spawnShockwave(origin, 0xff6b2b);
     this._showToast("TNT BLAST!");
@@ -1384,16 +1387,19 @@ class Bricks3DGame {
     const now = performance.now();
     const prev = this.boost.lastTapTime[side] || 0;
     this.boost.lastTapTime[side] = now;
-    if (now - prev <= 280) {
+    if (prev && now - prev <= 280) {
       this.boost.activeDir = side === "left" ? -1 : 1;
-      this.boost.dashTimer = 0.22;
       this.audio.paddleBoost();
       this._vibrate(10);
     }
   }
 
   _onKeyDown(e) {
-    if (!e.repeat) {
+    if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault();
+    if (e.repeat) return;
+    if (this.state === "playing" && /^(Arrow(Left|Right|Up|Down)|Key[AWSD])$/.test(e.code)) {
+      // Keep a quick press even if keyup arrives before the next frame.
+      this.pendingMoves.add(e.code);
       if (e.code === "ArrowLeft" || e.code === "KeyA") this._recordDirectionalTap("left");
       else if (e.code === "ArrowRight" || e.code === "KeyD") this._recordDirectionalTap("right");
     }
@@ -1447,30 +1453,28 @@ class Bricks3DGame {
   }
 
   _updateGameplay(dt, elapsed) {
+    const down = code => this.keys.has(code) || this.pendingMoves.has(code);
     // 3D Paddle movement
-    const left = this.keys.has("ArrowLeft") || this.keys.has("KeyA") || this.touchInput.left;
-    const right = this.keys.has("ArrowRight") || this.keys.has("KeyD") || this.touchInput.right;
-    const forward = this.keys.has("ArrowUp") || this.keys.has("KeyW");
-    const back = this.keys.has("ArrowDown") || this.keys.has("KeyS");
+    const left = down("ArrowLeft") || down("KeyA") || this.touchInput.left;
+    const right = down("ArrowRight") || down("KeyD") || this.touchInput.right;
+    const forward = down("ArrowUp") || down("KeyW");
+    const back = down("ArrowDown") || down("KeyS");
 
+    this.pendingMoves.clear();
     const moveDirX = (right ? 1 : 0) - (left ? 1 : 0);
     const moveDirZ = (back ? 1 : 0) - (forward ? 1 : 0);
 
-    // Double-tap boost: 2.25x speed during quick dash or while holding after double-tap
-    if (this.boost.dashTimer > 0) this.boost.dashTimer = Math.max(0, this.boost.dashTimer - dt);
-    if (this.boost.activeDir !== 0 && moveDirX !== this.boost.activeDir && this.boost.dashTimer <= 0) {
-      this.boost.activeDir = 0;
-    }
-    const isBoosting = this.boost.activeDir !== 0 && (moveDirX === this.boost.activeDir || this.boost.dashTimer > 0);
-    const effectiveDirX = isBoosting && moveDirX === 0 ? this.boost.activeDir : moveDirX;
+    // Boost only while holding the second tap. Release and reverse immediately.
+    if (moveDirX !== this.boost.activeDir) this.boost.activeDir = 0;
+    const isBoosting = this.boost.activeDir !== 0;
 
     const is2D = this.viewMode === "2d";
 
     if (!this.touchInput.dragging) {
       const speedMult = (isBoosting ? 2.25 : 1.0) * this.sens.speedMult;
-      this.paddleVelX = effectiveDirX * 17.0 * speedMult;
+      this.paddleVelX = moveDirX * 21.0 * speedMult;
       this.paddleX += this.paddleVelX * dt;
-      if (!is2D) this.paddleZ += moveDirZ * 8.5 * this.sens.speedMult * dt;
+      if (!is2D) this.paddleZ += moveDirZ * 10.5 * this.sens.speedMult * dt;
     }
     if (is2D) this.paddleZ = ARENA.paddleZDefault;
 
@@ -1482,7 +1486,7 @@ class Bricks3DGame {
     this.paddleGroup.position.z = this.paddleZ;
     this.paddleGroup.rotation.z = THREE.MathUtils.lerp(
       this.paddleGroup.rotation.z,
-      -effectiveDirX * (isBoosting ? 0.24 : 0.12),
+      -moveDirX * (isBoosting ? 0.24 : 0.12),
       dt * 13
     );
     this.paddleGroup.rotation.x = THREE.MathUtils.lerp(this.paddleGroup.rotation.x, moveDirZ * 0.08, dt * 10);
@@ -2014,12 +2018,6 @@ class Bricks3DGame {
     const rawDt = Math.min(this.clock.getDelta(), 0.05);
     const elapsed = this.clock.elapsedTime;
 
-    if (this.hitStopTime > 0) {
-      this.hitStopTime -= rawDt;
-      this.renderer.render(this.scene, this.camera);
-      return;
-    }
-
     if (this.state === "playing") {
       this._updateGameplay(rawDt, elapsed);
     }
@@ -2044,7 +2042,7 @@ class Bricks3DGame {
     }
 
     this.physics.update(rawDt);
-    if (this.env) this.env.update(elapsed, rawDt);
+    if (this.env && this.viewMode === "3d") this.env.update(elapsed, rawDt);
 
     const aspect = window.innerWidth / window.innerHeight;
     if (this.viewMode === "2d") {

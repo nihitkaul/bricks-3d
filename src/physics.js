@@ -329,7 +329,7 @@ export class DebrisPhysics {
 
   update(dt) {
     const stepDt = Math.min(dt, 0.05);
-    this.world.step(1 / 60, stepDt, 2);
+    if (this.shards.length) this.world.step(1 / 60, stepDt, 2);
 
     // Update rigid-body fractured chunks
     for (let i = this.shards.length - 1; i >= 0; i--) {

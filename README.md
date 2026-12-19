@@ -13,7 +13,7 @@ A classic arcade brick-breaker reimagined in **3D** with Three.js, **cannon-es**
 
 ## Special Bricks, Power-Ups & Boss Round
 - **Difficulty Modes** — `Easy` (5 lives, wider paddle, calmer hazards, 1x score), `Medium` (3 lives, classic pace, 1.5x score), and `Hard` (2 lives, fast ball, 3-HP armor, 18-HP Boss, 2.5x score).
-- **Explosive TNT Bricks** — Detonate with a 3D shockwave, hit-stop, and chain-reaction physics blasts.
+- **Explosive TNT Bricks** — Detonate with a 3D shockwave and chain-reaction physics blasts.
 - **6 Power-Ups** — `Multi-Ball`, `Wide Paddle`, `Fireball`, `Twin Lasers`, `Magnet Catch`, and `Slow-Mo`.
 - **Level 3 Boss: Prism Overlord** — Rotating Blender Boss Core with orbiting armored shields, plasma hazards, and a live HUD health bar.
 
@@ -38,3 +38,9 @@ From the repository root run `python3 -m http.server 8000 --bind 127.0.0.1` and 
 3. Check all four choices fit at phone width. Run `node --check src/game.js && node --check sw.js` with Node 22+ for syntax.
 
 The controls in index.html share mode and world handlers in src/game.js. setViewMode rebuilds the court and switchWorld applies the scene from src/environments.js. styles.css controls the responsive bar. Sensitivity persists locally under bricks3d_sensitivity. For static asset changes bump CACHE_NAME in sw.js. If an installed copy looks stale, reopen online and reload after the service worker updates.
+
+## Input and rendering checks
+
+In each world and Arcade, tap Right briefly, then double-tap and hold for the 2.25× boost. Release to stop, press A to reverse and switch windows while holding it. Returning should leave the paddle stationary. Use sensitivity settings for finer movement.
+
+The animation loop consumes short keyboard presses once and polls held keys each frame. TNT keeps its flash and shake without freezing play. Arcade skips hidden world animation. Cannon steps only for active shards. The renderer requests high performance, caps pixel ratio at 1.25 and uses ball contact rings without dynamic shadow maps. High-density screens may look softer. For stutter, compare frame intervals in browser Performance tools in the same world and viewport after initial loading.
