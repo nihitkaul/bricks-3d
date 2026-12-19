@@ -28,3 +28,13 @@ A classic arcade brick-breaker reimagined in **3D** with Three.js, **cannon-es**
 
 ## Deploying to Cloudflare
 Pushes to `main` auto-deploy via Cloudflare Workers Builds (`wrangler.jsonc`), or run `npx wrangler deploy`.
+
+## Local run and menu smoke test
+
+From the repository root run `python3 -m http.server 8000 --bind 127.0.0.1` and open http://127.0.0.1:8000 in a WebGL 2 browser. No build, API, or environment variables are required. Three.js and cannon-es are vendored.
+
+1. During play select **2D Arcade** beside Orbital Station. Check the overhead court and single active selection. Selecting Arcade again should leave play unchanged.
+2. Select Neon Mall and verify its 3D scene returns. Test V to toggle dimensions and 1–3 to return to each world. Switching dimensions rebuilds the current level.
+3. Check all four choices fit at phone width. Run `node --check src/game.js && node --check sw.js` with Node 22+ for syntax.
+
+The controls in index.html share mode and world handlers in src/game.js. setViewMode rebuilds the court and switchWorld applies the scene from src/environments.js. styles.css controls the responsive bar. Sensitivity persists locally under bricks3d_sensitivity. For static asset changes bump CACHE_NAME in sw.js. If an installed copy looks stale, reopen online and reload after the service worker updates.

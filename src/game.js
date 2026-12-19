@@ -314,9 +314,9 @@ class Bricks3DGame {
       overlayTitle: document.getElementById("overlay-title"),
       overlaySubtitle: document.getElementById("overlay-subtitle"),
       overlayCta: document.getElementById("overlay-cta"),
-      worldBtns: Array.from(document.querySelectorAll(".world-btn")),
+      worldBtns: Array.from(document.querySelectorAll(".world-btn[data-world-target]")),
       overlayWorldBtns: Array.from(document.querySelectorAll(".overlay-world-btn")),
-      modeBtns: Array.from(document.querySelectorAll(".mode-btn")),
+      modeBtns: Array.from(document.querySelectorAll("button[data-mode]")),
       diffBtns: Array.from(document.querySelectorAll(".diff-btn")),
       sensBtns: Array.from(document.querySelectorAll(".sens-btn")),
       btnMode: document.getElementById("btn-mode"),
@@ -340,11 +340,7 @@ class Bricks3DGame {
     if (this.ui.btnFull) this.ui.btnFull.addEventListener("click", () => this.toggleFullscreen());
     if (this.ui.btnPause) this.ui.btnPause.addEventListener("click", () => this.togglePause());
 
-    this.ui.worldBtns.forEach((btn) => {
-      btn.addEventListener("click", () => this.switchWorld(btn.dataset.worldTarget));
-    });
-
-    this.ui.overlayWorldBtns.forEach((btn) => {
+    [...this.ui.worldBtns, ...this.ui.overlayWorldBtns].forEach((btn) => {
       btn.addEventListener("click", () => {
         if (this.viewMode === "2d") this.setViewMode("3d", true);
         this.switchWorld(btn.dataset.worldTarget);
@@ -352,7 +348,9 @@ class Bricks3DGame {
     });
 
     this.ui.modeBtns.forEach((btn) => {
-      btn.addEventListener("click", () => this.setViewMode(btn.dataset.mode));
+      btn.addEventListener("click", () => {
+        if (this.viewMode !== btn.dataset.mode) this.setViewMode(btn.dataset.mode);
+      });
     });
 
     this.ui.diffBtns.forEach((btn) => {
@@ -1233,6 +1231,7 @@ class Bricks3DGame {
     const is2D = mode === "2d";
 
     document.documentElement.setAttribute("data-mode", mode);
+    if (is2D) this.ui.worldBtns.forEach((btn) => btn.classList.remove("active"));
     if (this.ui.modeBtns) {
       this.ui.modeBtns.forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === mode));
     }

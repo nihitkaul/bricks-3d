@@ -489,8 +489,17 @@ html[data-mode="2d"] #app::after {
   );
 }
 
-html[data-mode="2d"] .world-switcher {
-  display: none;
+.world-switcher {
+  width: max-content;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .world-switcher .key-cap { display: none; }
+  .world-switcher .world-btn {
+    padding-inline: 2px;
+    font-size: clamp(9px, 2.8vw, 11px);
+  }
 }
 
 .controls-grid {
